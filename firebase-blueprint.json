@@ -1,0 +1,646 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized store administrator record",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt"]
+    },
+    "StoreSettings": {
+      "title": "StoreSettings",
+      "description": "Publicly readable store branding, delivery, policy, and notification preferences",
+      "type": "object",
+      "properties": {
+        "storeName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "contactNumber": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 32
+        },
+        "logoUrl": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "logoStoragePath": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["PKR"]
+        },
+        "deliveryCharges": {
+          "type": "number"
+        },
+        "freeDeliveryThreshold": {
+          "type": "number"
+        },
+        "cancellationPolicy": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "storeAvailable": {
+          "type": "boolean"
+        },
+        "soundNotificationsEnabled": {
+          "type": "boolean"
+        },
+        "pushNotificationsEnabled": {
+          "type": "boolean"
+        },
+        "whatsappNotificationsEnabled": {
+          "type": "boolean"
+        },
+        "whatsappDestinationNumber": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "storeName",
+        "contactNumber",
+        "currency",
+        "deliveryCharges",
+        "freeDeliveryThreshold",
+        "cancellationPolicy",
+        "storeAvailable",
+        "soundNotificationsEnabled",
+        "pushNotificationsEnabled",
+        "whatsappNotificationsEnabled",
+        "updatedAt"
+      ]
+    },
+    "Medicine": {
+      "title": "Medicine",
+      "description": "Medicine product listed in the store catalog",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "genericName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "description": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 1500
+        },
+        "dosage": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "manufacturer": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "packSize": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "warnings": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "pricePkr": {
+          "type": "number"
+        },
+        "stock": {
+          "type": "number"
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "prescriptionRequired": {
+          "type": "boolean"
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "storagePath": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "slotOrder": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "name",
+        "category",
+        "description",
+        "pricePkr",
+        "stock",
+        "available",
+        "prescriptionRequired",
+        "slotOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer medicine order containing PII restricted to admins and order owner",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "maxLength": 24,
+          "pattern": "^ORD-[A-Z0-9]{4,16}$"
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "customerPhone": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 24
+        },
+        "deliveryAddress": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 500
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "items": {
+          "type": "array"
+        },
+        "medicineSummary": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 400
+        },
+        "totalQuantity": {
+          "type": "number"
+        },
+        "subtotalPkr": {
+          "type": "number"
+        },
+        "deliveryChargesPkr": {
+          "type": "number"
+        },
+        "totalPkr": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "New Order",
+            "Confirmed",
+            "Processing",
+            "Shipped",
+            "Delivered",
+            "Cancellation Requested",
+            "Cancelled"
+          ]
+        },
+        "prescriptionConfirmed": {
+          "type": "boolean"
+        },
+        "cancellationReason": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "customerUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "orderId",
+        "customerName",
+        "customerPhone",
+        "deliveryAddress",
+        "items",
+        "medicineSummary",
+        "totalQuantity",
+        "subtotalPkr",
+        "deliveryChargesPkr",
+        "totalPkr",
+        "status",
+        "prescriptionConfirmed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OrderTracker": {
+      "title": "OrderTracker",
+      "description": "Public non-PII status tracker keyed by exact Order ID",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "maxLength": 24,
+          "pattern": "^ORD-[A-Z0-9]{4,16}$"
+        },
+        "medicineSummary": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 400
+        },
+        "totalQuantity": {
+          "type": "number"
+        },
+        "totalPkr": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "New Order",
+            "Confirmed",
+            "Processing",
+            "Shipped",
+            "Delivered",
+            "Cancellation Requested",
+            "Cancelled"
+          ]
+        },
+        "cancellationRequested": {
+          "type": "boolean"
+        },
+        "cancellationReason": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "orderId",
+        "medicineSummary",
+        "totalQuantity",
+        "totalPkr",
+        "status",
+        "cancellationRequested",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OrderCancellation": {
+      "title": "OrderCancellation",
+      "description": "Permanent audit record for order cancellations and cancellation requests",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "maxLength": 24,
+          "pattern": "^ORD-[A-Z0-9]{4,16}$"
+        },
+        "customerName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "customerPhone": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "medicineSummary": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "previousStatus": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "cancellationStatus": {
+          "type": "string",
+          "enum": ["Cancellation Requested", "Cancelled"]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 500
+        },
+        "cancelledBy": {
+          "type": "string",
+          "enum": ["customer", "admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "orderId",
+        "customerName",
+        "customerPhone",
+        "medicineSummary",
+        "previousStatus",
+        "cancellationStatus",
+        "reason",
+        "cancelledBy",
+        "createdAt"
+      ]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Customer review with optional Storage photo/video and admin moderation status",
+      "type": "object",
+      "properties": {
+        "medicineId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "medicineName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "rating": {
+          "type": "number"
+        },
+        "comment": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 1200
+        },
+        "mediaUrl": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "mediaType": {
+          "type": "string",
+          "enum": ["none", "image", "video"]
+        },
+        "mediaStoragePath": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "flaggedInappropriate": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "medicineId",
+        "medicineName",
+        "customerName",
+        "rating",
+        "comment",
+        "mediaType",
+        "status",
+        "flaggedInappropriate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminNotification": {
+      "title": "AdminNotification",
+      "description": "Real-time in-app notification for administrator dashboard",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "new_order",
+            "cancellation_request",
+            "order_cancelled",
+            "new_review",
+            "status_change"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "relatedId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "read": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["type", "title", "message", "relatedId", "read", "createdAt"]
+    },
+    "NotificationLog": {
+      "title": "NotificationLog",
+      "description": "Audit log of notification delivery results and errors across channels",
+      "type": "object",
+      "properties": {
+        "channel": {
+          "type": "string",
+          "enum": ["in_app", "fcm_push", "whatsapp"]
+        },
+        "eventType": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "relatedId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "destination": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "status": {
+          "type": "string",
+          "enum": ["sent", "failed"]
+        },
+        "errorMessage": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["channel", "eventType", "relatedId", "status", "createdAt"]
+    },
+    "FcmToken": {
+      "title": "FcmToken",
+      "description": "Registered administrator FCM device token for push notifications",
+      "type": "object",
+      "properties": {
+        "token": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "adminUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "deviceLabel": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["token", "adminUid", "deviceLabel", "updatedAt"]
+    },
+    "BackupLog": {
+      "title": "BackupLog",
+      "description": "Persistent record of backup exports, restore checks, and backup errors",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["manual_export", "scheduled_config", "restore_check", "error"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["success", "failed"]
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["type", "status", "details", "createdBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized store administrators"
+    },
+    "/storeSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/StoreSettings" },
+      "description": "Storefront configuration and notification preferences"
+    },
+    "/medicines/{medicineId}": {
+      "schema": { "$ref": "#/entities/Medicine" },
+      "description": "Medicine catalog documents"
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Private customer orders with delivery PII"
+    },
+    "/orderTrackers/{orderId}": {
+      "schema": { "$ref": "#/entities/OrderTracker" },
+      "description": "Non-PII public order tracking status documents"
+    },
+    "/orderCancellations/{orderId}": {
+      "schema": { "$ref": "#/entities/OrderCancellation" },
+      "description": "Permanent cancellation audit records"
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Customer medicine reviews"
+    },
+    "/adminNotifications/{notifId}": {
+      "schema": { "$ref": "#/entities/AdminNotification" },
+      "description": "Real-time administrator notifications"
+    },
+    "/notificationLogs/{logId}": {
+      "schema": { "$ref": "#/entities/NotificationLog" },
+      "description": "Delivery audit logs for push and WhatsApp notifications"
+    },
+    "/fcmTokens/{tokenId}": {
+      "schema": { "$ref": "#/entities/FcmToken" },
+      "description": "Admin device FCM tokens"
+    },
+    "/backupLogs/{logId}": {
+      "schema": { "$ref": "#/entities/BackupLog" },
+      "description": "Database backup and export audit logs"
+    }
+  }
+}

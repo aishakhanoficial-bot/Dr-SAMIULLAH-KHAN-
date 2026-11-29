@@ -1,0 +1,49 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && (
+          request.auth.token.email == 'murtazakhanhhjnznzj@gmail.com'
+        );
+    }
+
+    // Medicine product pictures (public read, admin-only write)
+    match /medicines/{fileName} {
+      allow read: if true;
+      allow write: if isVerifiedAdmin()
+        && request.resource != null
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if isVerifiedAdmin();
+    }
+
+    // Store branding logo (public read, admin-only write)
+    match /branding/{fileName} {
+      allow read: if true;
+      allow write: if isVerifiedAdmin()
+        && request.resource != null
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if isVerifiedAdmin();
+    }
+
+    // Customer review images & videos (public read, size & MIME constrained write)
+    match /reviews/{fileName} {
+      allow read: if true;
+      allow write: if request.resource != null
+        && request.resource.size < 25 * 1024 * 1024
+        && (
+          request.resource.contentType.matches('image/.*') ||
+          request.resource.contentType.matches('video/.*')
+        );
+      allow delete: if isVerifiedAdmin();
+    }
+  }
+}

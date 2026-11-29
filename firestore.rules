@@ -1,0 +1,480 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOrderId(id) {
+      return id is string && id.size() >= 8 && id.size() <= 24 && id.matches('^ORD-[A-Z0-9]{4,16}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'murtazakhanhhjnznzj@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isNonEmptyString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    // Validation Blueprints (Anti-Update-Gap)
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'createdAt'])
+        && isValidId(data.uid)
+        && isNonEmptyString(data.email, 3, 200)
+        && isNonEmptyString(data.displayName, 1, 120)
+        && data.role == 'admin'
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStoreSettings(data) {
+      return data.keys().hasAll([
+          'storeName', 'contactNumber', 'currency', 'deliveryCharges',
+          'freeDeliveryThreshold', 'cancellationPolicy', 'storeAvailable',
+          'soundNotificationsEnabled', 'pushNotificationsEnabled',
+          'whatsappNotificationsEnabled', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'storeName', 'contactNumber', 'logoUrl', 'logoStoragePath', 'currency',
+          'deliveryCharges', 'freeDeliveryThreshold', 'cancellationPolicy',
+          'storeAvailable', 'soundNotificationsEnabled', 'pushNotificationsEnabled',
+          'whatsappNotificationsEnabled', 'whatsappDestinationNumber', 'updatedAt'
+        ])
+        && isNonEmptyString(data.storeName, 2, 100)
+        && isNonEmptyString(data.contactNumber, 5, 32)
+        && (!('logoUrl' in data) || isOptionalString(data.logoUrl, 1024))
+        && (!('logoStoragePath' in data) || isOptionalString(data.logoStoragePath, 512))
+        && data.currency == 'PKR'
+        && data.deliveryCharges is number && data.deliveryCharges >= 0 && data.deliveryCharges <= 100000
+        && data.freeDeliveryThreshold is number && data.freeDeliveryThreshold >= 0 && data.freeDeliveryThreshold <= 1000000
+        && isOptionalString(data.cancellationPolicy, 1000)
+        && data.storeAvailable is bool
+        && data.soundNotificationsEnabled is bool
+        && data.pushNotificationsEnabled is bool
+        && data.whatsappNotificationsEnabled is bool
+        && (!('whatsappDestinationNumber' in data) || isOptionalString(data.whatsappDestinationNumber, 32))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidMedicine(data) {
+      return data.keys().hasAll([
+          'name', 'category', 'description', 'pricePkr', 'stock',
+          'available', 'prescriptionRequired', 'slotOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'genericName', 'category', 'description', 'dosage',
+          'manufacturer', 'packSize', 'warnings', 'pricePkr', 'stock',
+          'available', 'prescriptionRequired', 'imageUrl', 'storagePath',
+          'slotOrder', 'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyString(data.name, 2, 120)
+        && (!('genericName' in data) || isOptionalString(data.genericName, 120))
+        && isNonEmptyString(data.category, 2, 60)
+        && isNonEmptyString(data.description, 2, 1500)
+        && (!('dosage' in data) || isOptionalString(data.dosage, 300))
+        && (!('manufacturer' in data) || isOptionalString(data.manufacturer, 120))
+        && (!('packSize' in data) || isOptionalString(data.packSize, 80))
+        && (!('warnings' in data) || isOptionalString(data.warnings, 600))
+        && data.pricePkr is number && data.pricePkr >= 0 && data.pricePkr <= 10000000
+        && data.stock is number && data.stock >= 0 && data.stock <= 1000000
+        && data.available is bool
+        && data.prescriptionRequired is bool
+        && (!('imageUrl' in data) || isOptionalString(data.imageUrl, 1024))
+        && (!('storagePath' in data) || isOptionalString(data.storagePath, 512))
+        && data.slotOrder is number && data.slotOrder >= 0 && data.slotOrder <= 100000
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidOrderStatus(status) {
+      return status in [
+        'New Order',
+        'Confirmed',
+        'Processing',
+        'Shipped',
+        'Delivered',
+        'Cancellation Requested',
+        'Cancelled'
+      ];
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'orderId', 'customerName', 'customerPhone', 'deliveryAddress',
+          'items', 'medicineSummary', 'totalQuantity', 'subtotalPkr',
+          'deliveryChargesPkr', 'totalPkr', 'status', 'prescriptionConfirmed',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderId', 'customerName', 'customerPhone', 'deliveryAddress',
+          'city', 'notes', 'items', 'medicineSummary', 'totalQuantity',
+          'subtotalPkr', 'deliveryChargesPkr', 'totalPkr', 'status',
+          'prescriptionConfirmed', 'cancellationReason', 'customerUid',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidOrderId(data.orderId)
+        && isNonEmptyString(data.customerName, 2, 100)
+        && isNonEmptyString(data.customerPhone, 7, 24)
+        && isNonEmptyString(data.deliveryAddress, 5, 500)
+        && (!('city' in data) || isOptionalString(data.city, 80))
+        && (!('notes' in data) || isOptionalString(data.notes, 500))
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 30
+        && data.items[0] is map
+        && isNonEmptyString(data.medicineSummary, 2, 400)
+        && data.totalQuantity is number && data.totalQuantity >= 1 && data.totalQuantity <= 1000
+        && data.subtotalPkr is number && data.subtotalPkr >= 0 && data.subtotalPkr <= 10000000
+        && data.deliveryChargesPkr is number && data.deliveryChargesPkr >= 0 && data.deliveryChargesPkr <= 100000
+        && data.totalPkr is number && data.totalPkr >= 0 && data.totalPkr <= 10000000
+        && isValidOrderStatus(data.status)
+        && data.prescriptionConfirmed is bool
+        && (!('cancellationReason' in data) || isOptionalString(data.cancellationReason, 500))
+        && (!('customerUid' in data) || isOptionalString(data.customerUid, 128))
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidOrderTracker(data) {
+      return data.keys().hasAll([
+          'orderId', 'medicineSummary', 'totalQuantity', 'totalPkr',
+          'status', 'cancellationRequested', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderId', 'medicineSummary', 'totalQuantity', 'totalPkr',
+          'status', 'cancellationRequested', 'cancellationReason',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidOrderId(data.orderId)
+        && isNonEmptyString(data.medicineSummary, 2, 400)
+        && data.totalQuantity is number && data.totalQuantity >= 1 && data.totalQuantity <= 1000
+        && data.totalPkr is number && data.totalPkr >= 0 && data.totalPkr <= 10000000
+        && isValidOrderStatus(data.status)
+        && data.cancellationRequested is bool
+        && (!('cancellationReason' in data) || isOptionalString(data.cancellationReason, 500))
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidOrderCancellation(data) {
+      return data.keys().hasAll([
+          'orderId', 'customerName', 'customerPhone', 'medicineSummary',
+          'previousStatus', 'cancellationStatus', 'reason', 'cancelledBy', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'orderId', 'customerName', 'customerPhone', 'medicineSummary',
+          'previousStatus', 'cancellationStatus', 'reason', 'cancelledBy', 'createdAt'
+        ])
+        && isValidOrderId(data.orderId)
+        && isNonEmptyString(data.customerName, 1, 100)
+        && isNonEmptyString(data.customerPhone, 7, 24)
+        && isNonEmptyString(data.medicineSummary, 2, 400)
+        && isNonEmptyString(data.previousStatus, 2, 40)
+        && data.cancellationStatus in ['Cancellation Requested', 'Cancelled']
+        && isNonEmptyString(data.reason, 3, 500)
+        && data.cancelledBy in ['customer', 'admin']
+        && data.createdAt == request.time;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll([
+          'medicineId', 'medicineName', 'customerName', 'rating',
+          'comment', 'mediaType', 'status', 'flaggedInappropriate',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'medicineId', 'medicineName', 'customerName', 'rating',
+          'comment', 'mediaUrl', 'mediaType', 'mediaStoragePath',
+          'status', 'flaggedInappropriate', 'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyString(data.medicineId, 1, 128)
+        && isNonEmptyString(data.medicineName, 1, 120)
+        && isNonEmptyString(data.customerName, 2, 80)
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && isNonEmptyString(data.comment, 3, 1200)
+        && (!('mediaUrl' in data) || isOptionalString(data.mediaUrl, 1024))
+        && data.mediaType in ['none', 'image', 'video']
+        && (!('mediaStoragePath' in data) || isOptionalString(data.mediaStoragePath, 512))
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.flaggedInappropriate is bool
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAdminNotification(data) {
+      return data.keys().hasAll(['type', 'title', 'message', 'relatedId', 'read', 'createdAt'])
+        && data.keys().hasOnly(['type', 'title', 'message', 'relatedId', 'read', 'createdAt'])
+        && data.type in ['new_order', 'cancellation_request', 'order_cancelled', 'new_review', 'status_change']
+        && isNonEmptyString(data.title, 2, 140)
+        && isNonEmptyString(data.message, 2, 600)
+        && isNonEmptyString(data.relatedId, 1, 128)
+        && data.read is bool
+        && data.createdAt == request.time;
+    }
+
+    function isValidNotificationLog(data) {
+      return data.keys().hasAll(['channel', 'eventType', 'relatedId', 'status', 'createdAt'])
+        && data.keys().hasOnly(['channel', 'eventType', 'relatedId', 'destination', 'status', 'errorMessage', 'createdAt'])
+        && data.channel in ['in_app', 'fcm_push', 'whatsapp']
+        && isNonEmptyString(data.eventType, 2, 60)
+        && isNonEmptyString(data.relatedId, 1, 128)
+        && (!('destination' in data) || isOptionalString(data.destination, 200))
+        && data.status in ['sent', 'failed']
+        && (!('errorMessage' in data) || isOptionalString(data.errorMessage, 500))
+        && data.createdAt == request.time;
+    }
+
+    function isValidFcmToken(data) {
+      return data.keys().hasAll(['token', 'adminUid', 'deviceLabel', 'updatedAt'])
+        && data.keys().hasOnly(['token', 'adminUid', 'deviceLabel', 'updatedAt'])
+        && isNonEmptyString(data.token, 10, 512)
+        && isValidId(data.adminUid)
+        && isNonEmptyString(data.deviceLabel, 1, 120)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidBackupLog(data) {
+      return data.keys().hasAll(['type', 'status', 'details', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['type', 'status', 'details', 'createdBy', 'createdAt'])
+        && data.type in ['manual_export', 'scheduled_config', 'restore_check', 'error']
+        && data.status in ['success', 'failed']
+        && isNonEmptyString(data.details, 2, 500)
+        && isValidId(data.createdBy)
+        && data.createdAt == request.time;
+    }
+
+    // Connectivity health probe
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Admins Collection
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isSignedIn() && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(adminId)
+        && isValidAdminUser(incoming())
+        && incoming().uid == adminId
+        && incoming().createdAt == request.time
+        && ((isBootstrappedAdmin() && request.auth.uid == adminId) || isAdmin());
+      allow update: if isValidId(adminId)
+        && isValidAdminUser(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().uid == existing().uid
+        && isAdmin();
+      allow delete: if isValidId(adminId) && isAdmin() && adminId != request.auth.uid;
+    }
+
+    // Store Settings Collection
+    match /storeSettings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if isAdmin();
+      allow create: if isValidId(settingId) && isAdmin() && isValidStoreSettings(incoming());
+      allow update: if isValidId(settingId) && isAdmin() && isValidStoreSettings(incoming());
+      allow delete: if false;
+    }
+
+    // Medicines Collection (Public catalog, Admin write)
+    match /medicines/{medicineId} {
+      allow get: if isValidId(medicineId);
+      allow list: if true;
+      allow create: if isValidId(medicineId)
+        && isAdmin()
+        && isValidMedicine(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(medicineId)
+        && isAdmin()
+        && isValidMedicine(incoming())
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(medicineId) && isAdmin();
+    }
+
+    // Orders Collection (PII isolated)
+    match /orders/{orderId} {
+      allow get: if isValidOrderId(orderId) && (
+        isAdmin() ||
+        (isVerifiedUser() && 'customerUid' in existing() && existing().customerUid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isVerifiedUser() && existing().customerUid == request.auth.uid
+      );
+      allow create: if isValidOrderId(orderId)
+        && isValidOrder(incoming())
+        && incoming().orderId == orderId
+        && incoming().status == 'New Order'
+        && incoming().createdAt == request.time
+        && (!('customerUid' in incoming()) || (isSignedIn() && incoming().customerUid == request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/orderTrackers/$(orderId));
+      allow update: if isValidOrderId(orderId) && isValidOrder(incoming()) && incoming().createdAt == existing().createdAt && (
+        (
+          isAdmin() &&
+          incoming().orderId == existing().orderId
+        ) ||
+        (
+          existing().status in ['New Order', 'Confirmed', 'Processing'] &&
+          incoming().status in ['Cancellation Requested', 'Cancelled'] &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cancellationReason', 'updatedAt']) &&
+          existsAfter(/databases/$(database)/documents/orderCancellations/$(orderId))
+        )
+      );
+      allow delete: if isValidOrderId(orderId) && isAdmin();
+    }
+
+    // OrderTrackers Collection (Non-PII status tracker, exact ID get only for public)
+    match /orderTrackers/{orderId} {
+      allow get: if isValidOrderId(orderId);
+      allow list: if isAdmin();
+      allow create: if isValidOrderId(orderId)
+        && isValidOrderTracker(incoming())
+        && incoming().orderId == orderId
+        && incoming().status == 'New Order'
+        && incoming().cancellationRequested == false
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/orders/$(orderId));
+      allow update: if isValidOrderId(orderId)
+        && isValidOrderTracker(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().orderId == existing().orderId
+        && (
+          isAdmin() ||
+          (
+            existing().status in ['New Order', 'Confirmed', 'Processing'] &&
+            incoming().status in ['Cancellation Requested', 'Cancelled'] &&
+            incoming().cancellationRequested == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cancellationRequested', 'cancellationReason', 'updatedAt']) &&
+            existsAfter(/databases/$(database)/documents/orderCancellations/$(orderId))
+          )
+        );
+      allow delete: if isValidOrderId(orderId) && isAdmin();
+    }
+
+    // OrderCancellations Collection (Permanent audit records)
+    match /orderCancellations/{orderId} {
+      allow get: if isValidOrderId(orderId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidOrderId(orderId)
+        && isValidOrderCancellation(incoming())
+        && incoming().orderId == orderId
+        && (
+          (isAdmin() && incoming().cancelledBy == 'admin') ||
+          (
+            incoming().cancelledBy == 'customer' &&
+            exists(/databases/$(database)/documents/orders/$(orderId)) &&
+            get(/databases/$(database)/documents/orders/$(orderId)).data.customerPhone == incoming().customerPhone &&
+            get(/databases/$(database)/documents/orders/$(orderId)).data.status in ['New Order', 'Confirmed', 'Processing']
+          )
+        );
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Reviews Collection
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId) && (existing().status == 'approved' || isAdmin());
+      allow list: if existing().status == 'approved' || isAdmin();
+      allow create: if isValidId(reviewId)
+        && isValidReview(incoming())
+        && incoming().status == 'pending'
+        && incoming().flaggedInappropriate == false
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(reviewId)
+        && isAdmin()
+        && isValidReview(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'flaggedInappropriate', 'updatedAt']);
+      allow delete: if isValidId(reviewId) && isAdmin();
+    }
+
+    // Admin Notifications Collection
+    match /adminNotifications/{notifId} {
+      allow get: if isValidId(notifId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(notifId)
+        && isValidAdminNotification(incoming())
+        && incoming().read == false
+        && (
+          isAdmin() ||
+          (
+            incoming().type == 'new_order' &&
+            existsAfter(/databases/$(database)/documents/orders/$(incoming().relatedId))
+          ) ||
+          (
+            incoming().type in ['cancellation_request', 'order_cancelled'] &&
+            existsAfter(/databases/$(database)/documents/orderCancellations/$(incoming().relatedId))
+          ) ||
+          (
+            incoming().type == 'new_review' &&
+            existsAfter(/databases/$(database)/documents/reviews/$(incoming().relatedId))
+          )
+        );
+      allow update: if isValidId(notifId)
+        && isAdmin()
+        && isValidAdminNotification(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isValidId(notifId) && isAdmin();
+    }
+
+    // Notification Delivery Logs
+    match /notificationLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isAdmin() && isValidNotificationLog(incoming());
+      allow update: if false;
+      allow delete: if isValidId(logId) && isAdmin();
+    }
+
+    // Admin FCM Tokens
+    match /fcmTokens/{tokenId} {
+      allow get: if isValidId(tokenId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(tokenId) && isAdmin() && isValidFcmToken(incoming()) && incoming().adminUid == request.auth.uid;
+      allow update: if isValidId(tokenId) && isAdmin() && isValidFcmToken(incoming()) && incoming().adminUid == request.auth.uid;
+      allow delete: if isValidId(tokenId) && isAdmin();
+    }
+
+    // Backup Audit Logs
+    match /backupLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isAdmin() && isValidBackupLog(incoming()) && incoming().createdBy == request.auth.uid;
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

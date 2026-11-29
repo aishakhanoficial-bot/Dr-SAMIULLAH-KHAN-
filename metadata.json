@@ -1,0 +1,6 @@
+{
+  "name": "Dr. Samiullah Khan — Medicine Store",
+  "description": "Trusted clinical medicine store with real-time online ordering, live order tracking, customer reviews, and mobile-first pharmacy admin control.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
