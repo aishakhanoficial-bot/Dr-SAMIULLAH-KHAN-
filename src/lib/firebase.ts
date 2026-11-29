@@ -126,6 +126,14 @@ export function playNotificationChime() {
   }
 }
 
+export function resolveAssetUrl(path?: string): string {
+  if (!path) return '';
+  if (/^https?:\/\//i.test(path)) return path;
+  const base = import.meta.env.BASE_URL || '/';
+  const clean = path.replace(/^\/+/, '');
+  return `${base}${clean}`;
+}
+
 export async function registerAdminPushDevice(
   adminUid: string,
   deviceLabel: string
@@ -148,6 +156,13 @@ export async function registerAdminPushDevice(
     }
 
     const configResp = await fetch('/api/config/public');
+    if (!configResp.ok) {
+      return {
+        ok: false,
+        error:
+          'Push config endpoint is unavailable on static hosting. Deploy with Cloud Run (server.ts) for server push dispatch.',
+      };
+    }
     const configJson = (await configResp.json()) as { vapidKey?: string };
     const vapidKey = configJson.vapidKey?.trim();
     if (!vapidKey) {
@@ -167,7 +182,7 @@ export async function registerAdminPushDevice(
       appId: firebaseConfig.appId,
     });
     const registration = await navigator.serviceWorker.register(
-      `/firebase-messaging-sw.js?${swParams.toString()}`
+      `${resolveAssetUrl('firebase-messaging-sw.js')}?${swParams.toString()}`
     );
 
     const messaging = getMessaging(app);

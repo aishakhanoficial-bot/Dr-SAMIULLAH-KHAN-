@@ -17,6 +17,7 @@ import {
   Video,
   X,
 } from 'lucide-react';
+import { resolveAssetUrl } from '../lib/firebase';
 import {
   formatPkr,
   formatTimestamp,
@@ -43,7 +44,7 @@ interface StorefrontViewProps {
   onOpenAdmin: () => void;
 }
 
-const HERO_IMAGE = '/src/assets/images/hero_pharmacy_store_1795959869563.jpg';
+const HERO_IMAGE = resolveAssetUrl('src/assets/images/hero_pharmacy_store_1795959869563.jpg');
 
 const MedicineFallbackVisual: React.FC<{ medicine: Medicine }> = ({ medicine }) => (
   <div className="w-full h-full bg-gradient-to-br from-[#EEF2EF] via-[#E5ECE8] to-[#DCE6E0] flex flex-col justify-between p-5 select-none">
@@ -581,7 +582,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                     >
                       {med.imageUrl ? (
                         <img
-                          src={med.imageUrl}
+                          src={resolveAssetUrl(med.imageUrl)}
                           alt={med.name}
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
@@ -1034,7 +1035,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
               <div className="aspect-[16/9] rounded-xl overflow-hidden bg-slate-100 border border-slate-200">
                 {selectedMedicine.imageUrl ? (
                   <img
-                    src={selectedMedicine.imageUrl}
+                    src={resolveAssetUrl(selectedMedicine.imageUrl)}
                     alt={selectedMedicine.name}
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover"

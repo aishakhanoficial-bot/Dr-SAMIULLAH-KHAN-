@@ -37,6 +37,7 @@ import {
   playNotificationChime,
   PRIMARY_ADMIN_EMAIL,
   registerAdminPushDevice,
+  resolveAssetUrl,
   testConnection,
 } from '../lib/firebase';
 import {
@@ -199,15 +200,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           user.email?.toLowerCase() === PRIMARY_ADMIN_EMAIL.toLowerCase() && user.emailVerified;
 
         const idToken = await user.getIdToken();
-        const serverResp = await fetch('/api/admin/verify', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${idToken}` },
-        });
-        const serverOk = serverResp.ok;
+        let serverAllows = isOwnerEmail;
+        try {
+          const serverResp = await fetch('/api/admin/verify', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${idToken}` },
+          });
+          if (serverResp.status === 403) {
+            serverAllows = false;
+          } else if (serverResp.ok) {
+            serverAllows = true;
+          }
+        } catch {
+          // Static hosting (e.g. GitHub Pages) has no /api server; rely on Firebase Auth + Firestore rules
+        }
 
         if (!active) return;
         setHasAdminDoc(adminSnap.exists());
-        setIsAdminVerified(Boolean((adminSnap.exists() || isOwnerEmail) && (serverOk || adminSnap.exists())));
+        setIsAdminVerified(Boolean((adminSnap.exists() || isOwnerEmail) && serverAllows));
       } catch (err) {
         if (!active) return;
         setIsAdminVerified(false);
@@ -1070,7 +1080,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <div className="w-24 h-24 rounded-xl bg-slate-100 overflow-hidden border border-slate-200 shrink-0 flex items-center justify-center">
                       {med.imageUrl ? (
                         <img
-                          src={med.imageUrl}
+                          src={resolveAssetUrl(med.imageUrl)}
                           alt={med.name}
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-cover"
