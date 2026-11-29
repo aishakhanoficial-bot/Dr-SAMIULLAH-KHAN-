@@ -126,10 +126,16 @@ export function playNotificationChime() {
   }
 }
 
+export function isStaticHosting(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.location.hostname.endsWith('.github.io');
+}
+
 export function resolveAssetUrl(path?: string): string {
   if (!path) return '';
   if (/^https?:\/\//i.test(path)) return path;
-  const base = import.meta.env.BASE_URL || '/';
+  const rawBase = import.meta.env.BASE_URL || '/';
+  const base = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
   const clean = path.replace(/^\/+/, '');
   return `${base}${clean}`;
 }
@@ -139,6 +145,14 @@ export async function registerAdminPushDevice(
   deviceLabel: string
 ): Promise<{ ok: boolean; token?: string; error?: string }> {
   try {
+    if (isStaticHosting()) {
+      return {
+        ok: false,
+        error:
+          'FCM Web Push configuration requires the Express server backend (/api/config/public). Static GitHub Pages hosting supports in-app real-time alerts and full Firestore management.',
+      };
+    }
+
     const supported = await isSupported();
     if (!supported) {
       return { ok: false, error: 'Firebase Cloud Messaging is not supported in this browser.' };
@@ -156,7 +170,8 @@ export async function registerAdminPushDevice(
     }
 
     const configResp = await fetch('/api/config/public');
-    if (!configResp.ok) {
+    const contentType = configResp.headers.get('content-type') || '';
+    if (!configResp.ok || !contentType.includes('application/json')) {
       return {
         ok: false,
         error:
@@ -207,7 +222,7 @@ export async function registerAdminPushDevice(
       if (Notification.permission === 'granted' && payload.notification) {
         new Notification(payload.notification.title || 'Dr. Samiullah Khan — Store Alert', {
           body: payload.notification.body,
-          icon: '/pwa-192x192.png',
+          icon: resolveAssetUrl('pwa-192x192.png'),
         });
       }
     });

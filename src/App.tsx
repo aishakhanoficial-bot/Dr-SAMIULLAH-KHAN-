@@ -25,20 +25,36 @@ function MainApp() {
   const [medicines, setMedicines] = useState<Medicine[]>([]);
   const [medicinesLoading, setMedicinesLoading] = useState(true);
   const [approvedReviews, setApprovedReviews] = useState<Review[]>([]);
+  const [storeError, setStoreError] = useState<string | null>(null);
 
   useEffect(() => {
-    testConnection();
+    testConnection().then((res) => {
+      if (!res.connected && res.error) {
+        console.warn('Firestore initial probe notice:', res.error);
+      }
+    });
     const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setAuthReady(true);
     });
 
-    const unsubSettings = subscribeStoreSettings(setSettings);
-    const unsubMeds = subscribeMedicines((items) => {
-      setMedicines(items);
-      setMedicinesLoading(false);
+    const unsubSettings = subscribeStoreSettings(setSettings, (err) => {
+      console.warn('Store settings listener error:', err.message);
     });
-    const unsubReviews = subscribeApprovedReviews(setApprovedReviews);
+    const unsubMeds = subscribeMedicines(
+      (items) => {
+        setMedicines(items);
+        setMedicinesLoading(false);
+        setStoreError(null);
+      },
+      (err) => {
+        setMedicinesLoading(false);
+        setStoreError(`Unable to load medicine catalog: ${err.message}`);
+      }
+    );
+    const unsubReviews = subscribeApprovedReviews(setApprovedReviews, (err) => {
+      console.warn('Reviews listener error:', err.message);
+    });
 
     return () => {
       unsubAuth();
@@ -64,6 +80,18 @@ function MainApp() {
 
   return (
     <>
+      {storeError && viewMode === 'store' && (
+        <div className="bg-rose-50 border-b border-rose-200 px-4 py-2.5 text-xs text-rose-800 flex items-center justify-between gap-3">
+          <span>{storeError}</span>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="font-semibold underline shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       {viewMode === 'admin' ? (
         <AdminDashboard
           user={user}

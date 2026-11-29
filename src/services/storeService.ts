@@ -20,7 +20,7 @@ import {
   ref as storageRef,
   uploadBytes,
 } from 'firebase/storage';
-import { auth, db, handleFirestoreError, OperationType, storage } from '../lib/firebase';
+import { auth, db, handleFirestoreError, isStaticHosting, OperationType, storage } from '../lib/firebase';
 import { INITIAL_10_MEDICINES, INITIAL_STORE_SETTINGS } from '../data/initialCatalog';
 import {
   type AdminNotification,
@@ -296,6 +296,13 @@ async function dispatchWhatsAppAlert(payload: {
   reason?: string;
 }): Promise<{ delivered: boolean; error?: string }> {
   try {
+    if (isStaticHosting()) {
+      return {
+        delivered: false,
+        error:
+          'WhatsApp Business API dispatch requires the Node.js backend (server.ts). Your order/cancellation was saved in Cloud Firestore.',
+      };
+    }
     const token = auth.currentUser ? await auth.currentUser.getIdToken() : '';
     const resp = await fetch('/api/notifications/whatsapp', {
       method: 'POST',
@@ -305,6 +312,13 @@ async function dispatchWhatsAppAlert(payload: {
       },
       body: JSON.stringify(payload),
     });
+    const contentType = resp.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      return {
+        delivered: false,
+        error: 'WhatsApp server endpoint (/api/notifications/whatsapp) is unavailable on static hosting.',
+      };
+    }
     const data = (await resp.json()) as { delivered?: boolean; error?: string };
     return { delivered: Boolean(data.delivered), error: data.error };
   } catch (err) {
@@ -317,6 +331,12 @@ async function dispatchWhatsAppAlert(payload: {
 
 async function dispatchPushToSavedAdminTokens(title: string, body: string, data: Record<string, string>) {
   try {
+    if (isStaticHosting()) {
+      return {
+        delivered: false,
+        error: 'Server FCM HTTP v1 push requires the Node.js backend (server.ts).',
+      };
+    }
     if (!auth.currentUser) return { delivered: false, error: 'Push requires admin session context for token lookup.' };
     const snap = await getDocs(collection(db, 'fcmTokens'));
     const tokens = snap.docs.map((d) => String(d.data().token || '')).filter(Boolean);
@@ -328,6 +348,13 @@ async function dispatchPushToSavedAdminTokens(title: string, body: string, data:
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ tokens, title, body, data }),
     });
+    const contentType = resp.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      return {
+        delivered: false,
+        error: 'Push server endpoint (/api/notifications/push) is unavailable on static hosting.',
+      };
+    }
     const resJson = (await resp.json()) as { delivered?: boolean; error?: string };
     return { delivered: Boolean(resJson.delivered), error: resJson.error };
   } catch (err) {
@@ -895,7 +922,8 @@ export function subscribeAdminNotifications(
 }
 
 export function subscribeNotificationLogs(
-  onData: (items: NotificationLog[]) => void
+  onData: (items: NotificationLog[]) => void,
+  onError?: (err: Error) => void
 ): Unsubscribe {
   const q = query(collection(db, 'notificationLogs'), orderBy('createdAt', 'desc'));
   return onSnapshot(
@@ -909,12 +937,16 @@ export function subscribeNotificationLogs(
       );
     },
     (error) => {
-      handleFirestoreError(error, OperationType.LIST, 'notificationLogs');
+      if (onError) onError(error);
+      else handleFirestoreError(error, OperationType.LIST, 'notificationLogs');
     }
   );
 }
 
-export function subscribeFcmTokens(onData: (items: FcmTokenRecord[]) => void): Unsubscribe {
+export function subscribeFcmTokens(
+  onData: (items: FcmTokenRecord[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
   return onSnapshot(
     collection(db, 'fcmTokens'),
     (snapshot) => {
@@ -926,12 +958,16 @@ export function subscribeFcmTokens(onData: (items: FcmTokenRecord[]) => void): U
       );
     },
     (error) => {
-      handleFirestoreError(error, OperationType.LIST, 'fcmTokens');
+      if (onError) onError(error);
+      else handleFirestoreError(error, OperationType.LIST, 'fcmTokens');
     }
   );
 }
 
-export function subscribeBackupLogs(onData: (items: BackupLog[]) => void): Unsubscribe {
+export function subscribeBackupLogs(
+  onData: (items: BackupLog[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
   const q = query(collection(db, 'backupLogs'), orderBy('createdAt', 'desc'));
   return onSnapshot(
     q,
@@ -944,7 +980,8 @@ export function subscribeBackupLogs(onData: (items: BackupLog[]) => void): Unsub
       );
     },
     (error) => {
-      handleFirestoreError(error, OperationType.LIST, 'backupLogs');
+      if (onError) onError(error);
+      else handleFirestoreError(error, OperationType.LIST, 'backupLogs');
     }
   );
 }

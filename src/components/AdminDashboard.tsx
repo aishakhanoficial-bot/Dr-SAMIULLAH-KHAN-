@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { signInWithPopup, signOut, type User } from 'firebase/auth';
+import { getRedirectResult, signInWithPopup, signInWithRedirect, signOut, type User } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import {
   AlertCircle,
@@ -34,6 +34,7 @@ import {
   auth,
   db,
   googleProvider,
+  isStaticHosting,
   playNotificationChime,
   PRIMARY_ADMIN_EMAIL,
   registerAdminPushDevice,
@@ -126,6 +127,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [activeTab, setActiveTab] = useState<AdminTab>('orders');
   const [isAdminVerified, setIsAdminVerified] = useState(false);
   const [hasAdminDoc, setHasAdminDoc] = useState(false);
+  const [skipSetup, setSkipSetup] = useState(false);
   const [checkingAdmin, setCheckingAdmin] = useState(false);
   const [authError, setAuthError] = useState('');
   const [initializingStore, setInitializingStore] = useState(false);
@@ -183,6 +185,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setSettingsForm(settings);
   }, [settings]);
 
+  useEffect(() => {
+    getRedirectResult(auth).catch((err) => {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/unauthorized-domain') {
+        setAuthError(
+          `Domain "${window.location.hostname}" is not authorized in Firebase Authentication. Add it in Firebase Console -> Authentication -> Settings -> Authorized domains.`
+        );
+      } else if (err instanceof Error && err.message) {
+        setAuthError(err.message);
+      }
+    });
+  }, []);
+
   // Verify admin authorization both in Firestore and server Bearer token
   useEffect(() => {
     let active = true;
@@ -199,20 +214,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         const isOwnerEmail =
           user.email?.toLowerCase() === PRIMARY_ADMIN_EMAIL.toLowerCase() && user.emailVerified;
 
-        const idToken = await user.getIdToken();
         let serverAllows = isOwnerEmail;
-        try {
-          const serverResp = await fetch('/api/admin/verify', {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${idToken}` },
-          });
-          if (serverResp.status === 403) {
-            serverAllows = false;
-          } else if (serverResp.ok) {
-            serverAllows = true;
+        if (!isStaticHosting()) {
+          const idToken = await user.getIdToken();
+          try {
+            const serverResp = await fetch('/api/admin/verify', {
+              method: 'POST',
+              headers: { Authorization: `Bearer ${idToken}` },
+            });
+            const ct = serverResp.headers.get('content-type') || '';
+            if (ct.includes('application/json')) {
+              if (serverResp.status === 403) {
+                serverAllows = false;
+              } else if (serverResp.ok) {
+                serverAllows = true;
+              }
+            }
+          } catch {
+            // Static hosting or offline: rely on Firebase Auth + Firestore Security Rules
           }
-        } catch {
-          // Static hosting (e.g. GitHub Pages) has no /api server; rely on Firebase Auth + Firestore rules
         }
 
         if (!active) return;
@@ -236,32 +256,50 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   useEffect(() => {
     if (!isAdminVerified) return;
 
-    const unsubOrders = subscribeAdminOrders(setOrders);
-    const unsubCancels = subscribeOrderCancellations(setCancellations);
-    const unsubReviews = subscribeAdminAllReviews(setReviews);
-    const unsubNotifLogs = subscribeNotificationLogs(setNotificationLogs);
-    const unsubFcm = subscribeFcmTokens(setFcmTokens);
-    const unsubBackups = subscribeBackupLogs(setBackupLogs);
-    const unsubNotifs = subscribeAdminNotifications((items) => {
-      setNotifications(items);
-      const unreadItems = items.filter((n) => !n.read);
-      if (firstNotifLoadRef.current) {
-        firstNotifLoadRef.current = false;
-        prevUnreadIdsRef.current = new Set(unreadItems.map((n) => n.id));
-      } else {
-        const hasNewUnread = unreadItems.some((n) => !prevUnreadIdsRef.current.has(n.id));
-        prevUnreadIdsRef.current = new Set(unreadItems.map((n) => n.id));
-        if (hasNewUnread && settings.soundNotificationsEnabled) {
-          playNotificationChime();
+    const handleStreamError = (streamName: string) => (err: Error) => {
+      setOpsFeedback({
+        ok: false,
+        text: `Firestore ${streamName} listener notice: ${err.message}`,
+      });
+    };
+
+    const unsubOrders = subscribeAdminOrders(setOrders, handleStreamError('orders'));
+    const unsubCancels = subscribeOrderCancellations(setCancellations, handleStreamError('cancellations'));
+    const unsubReviews = subscribeAdminAllReviews(setReviews, handleStreamError('reviews'));
+    const unsubNotifLogs = subscribeNotificationLogs(setNotificationLogs, handleStreamError('notificationLogs'));
+    const unsubFcm = subscribeFcmTokens(setFcmTokens, handleStreamError('fcmTokens'));
+    const unsubBackups = subscribeBackupLogs(setBackupLogs, handleStreamError('backupLogs'));
+    const unsubNotifs = subscribeAdminNotifications(
+      (items) => {
+        setNotifications(items);
+        const unreadItems = items.filter((n) => !n.read);
+        if (firstNotifLoadRef.current) {
+          firstNotifLoadRef.current = false;
+          prevUnreadIdsRef.current = new Set(unreadItems.map((n) => n.id));
+        } else {
+          const hasNewUnread = unreadItems.some((n) => !prevUnreadIdsRef.current.has(n.id));
+          prevUnreadIdsRef.current = new Set(unreadItems.map((n) => n.id));
+          if (hasNewUnread && settings.soundNotificationsEnabled) {
+            playNotificationChime();
+          }
         }
-      }
-    });
+      },
+      handleStreamError('notifications')
+    );
 
     // Check server health & Firestore connection
-    fetch('/api/health')
-      .then((r) => r.json())
-      .then((d) => setServerHealth(d))
-      .catch(() => {});
+    if (!isStaticHosting()) {
+      fetch('/api/health')
+        .then((r) => {
+          const ct = r.headers.get('content-type') || '';
+          if (!r.ok || !ct.includes('application/json')) return null;
+          return r.json();
+        })
+        .then((d) => {
+          if (d) setServerHealth(d);
+        })
+        .catch(() => {});
+    }
     testConnection().then(setDbHealth);
 
     return () => {
@@ -300,6 +338,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/popup-blocked') {
+        await signInWithRedirect(auth, googleProvider).catch((redirErr) => {
+          setAuthError(redirErr instanceof Error ? redirErr.message : 'Google sign-in redirect failed.');
+        });
+        return;
+      }
+      if (code === 'auth/unauthorized-domain') {
+        setAuthError(
+          `Domain "${window.location.hostname}" is not authorized in Firebase Authentication. Add "${window.location.hostname}" in Firebase Console -> Authentication -> Settings -> Authorized domains.`
+        );
+        return;
+      }
       setAuthError(err instanceof Error ? err.message : 'Google sign-in failed.');
     }
   };
@@ -629,7 +680,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   }
 
   // First-Run Primary Admin Setup Screen if admin doc or catalog isn't seeded yet
-  if (!hasAdminDoc || medicines.length === 0) {
+  if (!skipSetup && (!hasAdminDoc || medicines.length === 0)) {
     return (
       <div className="min-h-screen bg-[#FAFAF8] flex items-center justify-center p-4">
         <div className="max-w-lg w-full bg-white border border-slate-200 rounded-2xl p-7 shadow-sm space-y-5">
@@ -665,7 +716,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {hasAdminDoc && (
             <button
               type="button"
-              onClick={() => setHasAdminDoc(true)}
+              onClick={() => setSkipSetup(true)}
               className="w-full py-2.5 px-4 rounded-lg border border-slate-300 text-slate-700 text-sm font-medium min-h-[44px]"
             >
               Skip Catalog Seed & Open Dashboard
