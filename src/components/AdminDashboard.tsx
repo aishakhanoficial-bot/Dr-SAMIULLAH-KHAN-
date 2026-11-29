@@ -33,6 +33,7 @@ import {
 import {
   auth,
   db,
+  formatFirebaseAuthError,
   googleProvider,
   isStaticHosting,
   playNotificationChime,
@@ -129,6 +130,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [hasAdminDoc, setHasAdminDoc] = useState(false);
   const [skipSetup, setSkipSetup] = useState(false);
   const [checkingAdmin, setCheckingAdmin] = useState(false);
+  const [checkingRedirect, setCheckingRedirect] = useState(true);
+  const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState('');
   const [initializingStore, setInitializingStore] = useState(false);
 
@@ -186,16 +189,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   }, [settings]);
 
   useEffect(() => {
-    getRedirectResult(auth).catch((err) => {
-      const code = (err as { code?: string })?.code || '';
-      if (code === 'auth/unauthorized-domain') {
-        setAuthError(
-          `Domain "${window.location.hostname}" is not authorized in Firebase Authentication. Add it in Firebase Console -> Authentication -> Settings -> Authorized domains.`
-        );
-      } else if (err instanceof Error && err.message) {
-        setAuthError(err.message);
-      }
-    });
+    let active = true;
+    getRedirectResult(auth)
+      .catch((err) => {
+        if (!active) return;
+        setAuthError(formatFirebaseAuthError(err));
+      })
+      .finally(() => {
+        if (active) setCheckingRedirect(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Verify admin authorization both in Firestore and server Bearer token
@@ -333,25 +338,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     });
   }, [orders, orderSearch, orderStatusFilter]);
 
-  const handleGoogleSignIn = async () => {
+  const handleGoogleSignIn = async (useRedirectOnly = false) => {
+    if (signingIn) return;
     setAuthError('');
+    setSigningIn(true);
     try {
+      if (useRedirectOnly) {
+        await signInWithRedirect(auth, googleProvider);
+        return;
+      }
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
       const code = (err as { code?: string })?.code || '';
       if (code === 'auth/popup-blocked') {
-        await signInWithRedirect(auth, googleProvider).catch((redirErr) => {
-          setAuthError(redirErr instanceof Error ? redirErr.message : 'Google sign-in redirect failed.');
-        });
-        return;
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirErr) {
+          setAuthError(formatFirebaseAuthError(redirErr));
+          return;
+        }
       }
-      if (code === 'auth/unauthorized-domain') {
-        setAuthError(
-          `Domain "${window.location.hostname}" is not authorized in Firebase Authentication. Add "${window.location.hostname}" in Firebase Console -> Authentication -> Settings -> Authorized domains.`
-        );
-        return;
-      }
-      setAuthError(err instanceof Error ? err.message : 'Google sign-in failed.');
+      setAuthError(formatFirebaseAuthError(err));
+    } finally {
+      setSigningIn(false);
     }
   };
 
@@ -594,7 +604,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   // Auth Gate Render
-  if (!authReady || checkingAdmin) {
+  if (!authReady || checkingRedirect || checkingAdmin) {
     return (
       <div className="min-h-screen bg-[#FAFAF8] flex items-center justify-center p-6">
         <div className="text-center space-y-3">
@@ -608,6 +618,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   }
 
   if (!user) {
+    const isUnauthorizedDomain = authError.includes('not authorized in Firebase Authentication');
     return (
       <div className="min-h-screen bg-[#FAFAF8] flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl p-7 shadow-sm space-y-5">
@@ -621,17 +632,38 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
 
           {authError && (
-            <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800">
-              {authError}
+            <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800 space-y-2">
+              <p>{authError}</p>
+              {isUnauthorizedDomain && (
+                <p className="text-[11px] text-rose-900 font-medium">
+                  Required Console Step: Firebase Console → Authentication → Settings → Authorized
+                  domains → Add domain:{' '}
+                  <span className="font-mono font-bold">
+                    {typeof window !== 'undefined'
+                      ? window.location.hostname
+                      : 'aishakhanoficial-bot.github.io'}
+                  </span>
+                </p>
+              )}
             </div>
           )}
 
           <button
             type="button"
-            onClick={handleGoogleSignIn}
-            className="w-full py-3 px-4 rounded-lg bg-[#0F4C3A] text-white text-sm font-semibold hover:bg-[#0B3A2C] transition-colors min-h-[48px]"
+            disabled={signingIn}
+            onClick={() => handleGoogleSignIn(false)}
+            className="w-full py-3 px-4 rounded-lg bg-[#0F4C3A] text-white text-sm font-semibold hover:bg-[#0B3A2C] disabled:opacity-60 transition-colors min-h-[48px]"
           >
-            Sign in with Google
+            {signingIn ? 'Signing in with Google...' : 'Sign in with Google'}
+          </button>
+
+          <button
+            type="button"
+            disabled={signingIn}
+            onClick={() => handleGoogleSignIn(true)}
+            className="w-full py-2 px-4 text-xs font-medium text-slate-600 hover:text-slate-900 underline disabled:opacity-50"
+          >
+            Popup blocked on mobile? Use redirect sign-in
           </button>
 
           <button

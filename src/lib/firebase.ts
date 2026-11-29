@@ -9,10 +9,32 @@ const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
 export const storage = getStorage(app);
 
 export const PRIMARY_ADMIN_EMAIL = 'murtazakhanhhjnznzj@gmail.com';
 export { firebaseConfig };
+
+export function formatFirebaseAuthError(error: unknown): string {
+  const code = (error as { code?: string })?.code || '';
+  const host = typeof window !== 'undefined' ? window.location.hostname : '';
+  switch (code) {
+    case 'auth/unauthorized-domain':
+      return `Domain "${host || 'current host'}" is not authorized in Firebase Authentication. Open Firebase Console -> Authentication -> Settings -> Authorized domains -> Add domain and add "${host || 'aishakhanoficial-bot.github.io'}".`;
+    case 'auth/popup-closed-by-user':
+      return 'Google Sign-In window was closed before completing login. Please try again.';
+    case 'auth/cancelled-popup-request':
+      return 'Another sign-in popup was already open. Please tap Sign in with Google once and complete the prompt.';
+    case 'auth/popup-blocked':
+      return 'Your browser blocked the sign-in popup. Switching to redirect sign-in...';
+    case 'auth/operation-not-allowed':
+      return 'Google Sign-In is not enabled in Firebase Authentication. Enable Google under Authentication -> Sign-in method.';
+    case 'auth/network-request-failed':
+      return 'Network error while contacting Firebase Authentication. Please check your internet connection and retry.';
+    default:
+      return error instanceof Error ? error.message : 'Google Sign-In failed.';
+  }
+}
 
 export enum OperationType {
   CREATE = 'create',
