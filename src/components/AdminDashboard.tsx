@@ -1462,7 +1462,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <div className="flex flex-wrap items-center gap-3">
                     {settingsForm.logoUrl && (
                       <img
-                        src={settingsForm.logoUrl}
+                        src={resolveAssetUrl(settingsForm.logoUrl)}
                         alt="Store logo"
                         referrerPolicy="no-referrer"
                         className="w-12 h-12 rounded-lg object-cover border border-slate-200"
@@ -1896,7 +1896,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <div className="flex flex-wrap items-center gap-3">
                   {medForm.imageUrl && (
                     <img
-                      src={medForm.imageUrl}
+                      src={resolveAssetUrl(medForm.imageUrl)}
                       alt="Medicine preview"
                       referrerPolicy="no-referrer"
                       className="w-16 h-16 rounded-lg object-cover border border-slate-200"

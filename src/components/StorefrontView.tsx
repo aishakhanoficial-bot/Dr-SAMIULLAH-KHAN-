@@ -359,7 +359,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
           >
             {settings.logoUrl ? (
               <img
-                src={settings.logoUrl}
+                src={resolveAssetUrl(settings.logoUrl)}
                 alt={settings.storeName}
                 referrerPolicy="no-referrer"
                 className="w-7 h-7 rounded-md object-cover border border-slate-200"

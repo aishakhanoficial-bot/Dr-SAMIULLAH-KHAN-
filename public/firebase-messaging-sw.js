@@ -11,6 +11,9 @@ const firebaseConfig = {
   appId: params.get('appId') || '',
 };
 
+const iconUrl = new URL('pwa-192x192.png', self.registration.scope).href;
+const adminUrl = new URL('?view=admin', self.registration.scope).href;
+
 if (firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.messagingSenderId && firebaseConfig.appId) {
   firebase.initializeApp(firebaseConfig);
   const messaging = firebase.messaging();
@@ -19,8 +22,8 @@ if (firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.messagin
     const title = payload?.notification?.title || 'Dr. Samiullah Khan — Store Alert';
     const options = {
       body: payload?.notification?.body || 'New activity in your medicine store.',
-      icon: '/pwa-192x192.png',
-      badge: '/pwa-192x192.png',
+      icon: iconUrl,
+      badge: iconUrl,
       tag: payload?.data?.orderId || 'store-alert',
       data: payload?.data || {},
     };
@@ -38,7 +41,7 @@ self.addEventListener('notificationclick', (event) => {
         }
       }
       if (clients.openWindow) {
-        return clients.openWindow('/?view=admin');
+        return clients.openWindow(adminUrl);
       }
     })
   );
