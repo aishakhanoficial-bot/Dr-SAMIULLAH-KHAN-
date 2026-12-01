@@ -33,6 +33,7 @@ import {
 import {
   auth,
   db,
+  firebaseConfig,
   formatFirebaseAuthError,
   googleProvider,
   isStaticHosting,
@@ -350,7 +351,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
       const code = (err as { code?: string })?.code || '';
-      if (code === 'auth/popup-blocked') {
+      if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
         try {
           await signInWithRedirect(auth, googleProvider);
           return;
@@ -618,7 +619,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   }
 
   if (!user) {
-    const isUnauthorizedDomain = authError.includes('not authorized in Firebase Authentication');
+    const isUnauthorizedDomain = authError.includes('not authorized in Firebase');
+    const authSettingsUrl = `https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/settings`;
     return (
       <div className="min-h-screen bg-[#FAFAF8] flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl p-7 shadow-sm space-y-5">
@@ -635,15 +637,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800 space-y-2">
               <p>{authError}</p>
               {isUnauthorizedDomain && (
-                <p className="text-[11px] text-rose-900 font-medium">
-                  Required Console Step: Firebase Console → Authentication → Settings → Authorized
-                  domains → Add domain:{' '}
-                  <span className="font-mono font-bold">
-                    {typeof window !== 'undefined'
-                      ? window.location.hostname
-                      : 'aishakhanoficial-bot.github.io'}
-                  </span>
-                </p>
+                <div className="text-[11px] text-rose-900 space-y-1.5 pt-1 border-t border-rose-200/70">
+                  <p className="font-medium">
+                    Connected Firebase Project:{' '}
+                    <span className="font-mono font-bold">{firebaseConfig.projectId}</span>
+                  </p>
+                  <p>
+                    Open Firebase Console → Project{' '}
+                    <span className="font-mono font-bold">{firebaseConfig.projectId}</span> →
+                    Authentication → Settings → Authorized domains → Add domain:{' '}
+                    <span className="font-mono font-bold">
+                      {typeof window !== 'undefined'
+                        ? window.location.hostname
+                        : 'aishakhanoficial-bot.github.io'}
+                    </span>
+                  </p>
+                  <a
+                    href={authSettingsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-block font-semibold underline text-rose-950"
+                  >
+                    Open Authorized Domains for {firebaseConfig.projectId} →
+                  </a>
+                </div>
               )}
             </div>
           )}
