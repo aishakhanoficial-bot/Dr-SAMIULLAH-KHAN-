@@ -36,9 +36,9 @@ import {
   firebaseConfig,
   formatFirebaseAuthError,
   googleProvider,
+  isAuthorizedAdminEmail,
   isStaticHosting,
   playNotificationChime,
-  PRIMARY_ADMIN_EMAIL,
   registerAdminPushDevice,
   resolveAssetUrl,
   testConnection,
@@ -217,8 +217,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setAuthError('');
       try {
         const adminSnap = await getDoc(doc(db, 'admins', user.uid));
-        const isOwnerEmail =
-          user.email?.toLowerCase() === PRIMARY_ADMIN_EMAIL.toLowerCase() && user.emailVerified;
+        const isOwnerEmail = isAuthorizedAdminEmail(user.email) && user.emailVerified;
 
         let serverAllows = isOwnerEmail;
         if (!isStaticHosting()) {

@@ -34,7 +34,10 @@ service cloud.firestore {
     }
 
     function isBootstrappedAdmin() {
-      return isVerifiedUser() && request.auth.token.email == 'murtazakhanhhjnznzj@gmail.com';
+      return isVerifiedUser() && request.auth.token.email in [
+        'murtazakhanhhjnznzj@gmail.com',
+        'aishakhan.oficial@gmail.com'
+      ];
     }
 
     function isAdmin() {

@@ -22,7 +22,16 @@ interface FirebaseAppletConfig {
 const configPath = path.resolve(__dirname, 'firebase-applet-config.json');
 const firebaseConfig: FirebaseAppletConfig = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
 
-const PRIMARY_ADMIN_EMAIL = 'murtazakhanhhjnznzj@gmail.com';
+const AUTHORIZED_ADMIN_EMAILS = [
+  'murtazakhanhhjnznzj@gmail.com',
+  'aishakhan.oficial@gmail.com',
+];
+
+function isAuthorizedAdminEmail(email: string | undefined): boolean {
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  return AUTHORIZED_ADMIN_EMAILS.some((allowed) => allowed.toLowerCase() === normalized);
+}
 const GOOGLE_JWKS = createRemoteJWKSet(
   new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com')
 );
@@ -56,7 +65,7 @@ async function verifyFirebaseBearerToken(authHeader: string | undefined): Promis
 
 async function requireVerifiedAdmin(req: Request, res: Response, next: NextFunction) {
   const user = await verifyFirebaseBearerToken(req.headers.authorization);
-  if (!user || !user.emailVerified || user.email.toLowerCase() !== PRIMARY_ADMIN_EMAIL.toLowerCase()) {
+  if (!user || !user.emailVerified || !isAuthorizedAdminEmail(user.email)) {
     res.status(403).json({
       ok: false,
       error: 'Administrator authentication required.',
@@ -216,7 +225,7 @@ async function startServer() {
 
       if (body.eventType === 'test') {
         const user = await verifyFirebaseBearerToken(req.headers.authorization);
-        if (!user || !user.emailVerified || user.email.toLowerCase() !== PRIMARY_ADMIN_EMAIL.toLowerCase()) {
+        if (!user || !user.emailVerified || !isAuthorizedAdminEmail(user.email)) {
           res.status(403).json({ delivered: false, errorCode: 'UNAUTHORIZED', error: 'Admin authentication required for test notifications.' });
           return;
         }
@@ -391,6 +400,10 @@ async function startServer() {
   app.post('/api/admin/verify', requireVerifiedAdmin, (req: Request, res: Response) => {
     const adminUser = (req as Request & { adminUser?: VerifiedAuthUser }).adminUser;
     res.json({ ok: true, admin: adminUser });
+  });
+
+  app.all('/api/*', (_req: Request, res: Response) => {
+    res.status(404).json({ ok: false, error: 'API endpoint not found.' });
   });
 
   const distPath = path.resolve(__dirname, 'dist');

@@ -12,7 +12,18 @@ export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 export const storage = getStorage(app);
 
-export const PRIMARY_ADMIN_EMAIL = 'murtazakhanhhjnznzj@gmail.com';
+export const AUTHORIZED_ADMIN_EMAILS = [
+  'murtazakhanhhjnznzj@gmail.com',
+  'aishakhan.oficial@gmail.com',
+];
+export const PRIMARY_ADMIN_EMAIL = AUTHORIZED_ADMIN_EMAILS[0];
+
+export function isAuthorizedAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  return AUTHORIZED_ADMIN_EMAILS.some((allowed) => allowed.toLowerCase() === normalized);
+}
+
 export { firebaseConfig };
 
 export function formatFirebaseAuthError(error: unknown): string {

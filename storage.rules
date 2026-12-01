@@ -9,9 +9,10 @@ service firebase.storage {
     function isVerifiedAdmin() {
       return isSignedIn()
         && request.auth.token.email_verified == true
-        && (
-          request.auth.token.email == 'murtazakhanhhjnznzj@gmail.com'
-        );
+        && request.auth.token.email in [
+          'murtazakhanhhjnznzj@gmail.com',
+          'aishakhan.oficial@gmail.com'
+        ];
     }
 
     // Medicine product pictures (public read, admin-only write)
