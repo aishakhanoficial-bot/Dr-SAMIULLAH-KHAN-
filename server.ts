@@ -393,11 +393,13 @@ async function startServer() {
     res.json({ ok: true, admin: adminUser });
   });
 
+  const distPath = path.resolve(__dirname, 'dist');
+  const distIndexPath = path.join(distPath, 'index.html');
   const isProd =
     process.env.NODE_ENV === 'production' ||
-    Boolean(process.env.K_SERVICE) ||
     process.env.npm_lifecycle_event === 'start';
-  if (!isProd) {
+
+  if (!isProd || !fs.existsSync(distIndexPath)) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -405,10 +407,9 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.resolve(__dirname, 'dist');
     app.use(express.static(distPath));
     app.get('*', (_req: Request, res: Response) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+      res.sendFile(distIndexPath);
     });
   }
 
